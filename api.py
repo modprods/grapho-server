@@ -1131,45 +1131,21 @@ async def request_handle_database(req,resp,*, db, element_id, lod):
             503:
                 description: Temporary service issue. Try again later
     """
-    query = f"\
-       MATCH path = (a)-[:NEXT*]->(){chr(10)}\
-       WHERE elementId(a) = '{element_id}'{chr(10)}\
-       UNWIND nodes(path) AS n{chr(10)}\
-       WITH DISTINCT n{chr(10)}\
-       LIMIT {QUERY_LIMIT}{chr(10)}\
-       WITH collect(n) AS seedNodes{chr(10)}\
-       UNWIND seedNodes AS n{chr(10)}\
-       MATCH path2 = (n)-[*0..{lod}]-(b){chr(10)}\
-       WHERE NOT (b:Handle AND elementId(b) <> '{element_id}'){chr(10)}\
-       WITH collect(n) + collect(b) AS allNodes,{chr(10)}\
-       collect(relationships(path2)) AS allRels{chr(10)}\
-       WITH apoc.coll.toSet(apoc.coll.flatten(allNodes)) AS totalNodes, allRels{chr(10)}\
-       WITH totalNodes[0..{QUERY_LIMIT}] AS limitedNodes, allRels{chr(10)}\
-       RETURN limitedNodes AS nodes, [rel IN apoc.coll.flatten(allRels) WHERE startNode(rel){chr(10)}\
-       IN limitedNodes AND endNode(rel) IN limitedNodes] AS rels{chr(10)}\
+    query = f"{chr(10)}\
+        MATCH (a) WHERE elementId(a) = '{element_id}'{chr(10)}\
+        MATCH p = (a)-[:NEXT*0..]->(n){chr(10)}\
+        WITH n, min(length(p)) AS d{chr(10)}\
+        ORDER BY d{chr(10)}\
+        LIMIT {QUERY_LIMIT}{chr(10)}\
+        CALL apoc.path.expandConfig(n, {{minLevel: 0, maxLevel: {lod} }}) YIELD path AS path2{chr(10)}\
+        WITH n, path2, last(nodes(path2)) AS b{chr(10)}\
+        WHERE NOT (b:Handle AND elementId(b) <> '{element_id}'){chr(10)}\
+        WITH collect(DISTINCT n) + collect(DISTINCT b) AS allNodes,{chr(10)}\
+            collect(relationships(path2)) AS relLists{chr(10)}\
+        WITH apoc.coll.toSet(allNodes)[0..{QUERY_LIMIT}] AS nodes,{chr(10)}\
+            apoc.coll.toSet(apoc.coll.flatten(relLists)) AS rels{chr(10)}\
+        RETURN nodes, [r IN rels WHERE startNode(r) IN nodes AND endNode(r) IN nodes] AS rels{chr(10)}\
     "
-
-    path_only_query = f"\
-       MATCH path = (a)-[:NEXT*]->(){chr(10)}\
-       WHERE elementId(a) = '{element_id}'{chr(10)}\
-       UNWIND nodes(path) AS n{chr(10)}\
-       WITH DISTINCT n{chr(10)}\
-       LIMIT {QUERY_LIMIT}{chr(10)}\
-       WITH collect(n) AS seedNodes{chr(10)}\
-       UNWIND seedNodes AS n{chr(10)}\
-       MATCH path2 = (n)-[:NEXT*0..1]-(b){chr(10)}\
-       WHERE NOT (b:Handle AND elementId(b) <> '{element_id}'){chr(10)}\
-       WITH collect(n) + collect(b) AS allNodes,{chr(10)}\
-       collect(relationships(path2)) AS allRels{chr(10)}\
-       WITH apoc.coll.toSet(apoc.coll.flatten(allNodes)) AS totalNodes, allRels{chr(10)}\
-       WITH totalNodes[0..{QUERY_LIMIT}] AS limitedNodes, allRels{chr(10)}\
-       RETURN limitedNodes AS nodes, [rel IN apoc.coll.flatten(allRels) WHERE startNode(rel){chr(10)}\
-       IN limitedNodes AND endNode(rel) IN limitedNodes] AS rels{chr(10)}\
-    "
-
-    # CYPHER TO ENSURE RELS ARE INCLUDED
-    if int(lod) == 0:
-        query = path_only_query
 
     try:
         q = GraphQuery(NEO4J_API, NEO4J_USER, NEO4J_PASSWORD,req, db)
