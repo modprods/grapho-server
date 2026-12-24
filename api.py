@@ -665,7 +665,6 @@ async def api_game(req,resp,*, db):
                 description: Temporary service issue. Try again later
     """
     DATABASE = db
-    endpoint = f'{NEO4J_API}/{DATABASE}/tx' 
     query = f"""
 MATCH (n)
 WHERE NOT 'Term' IN labels(n) AND
@@ -684,11 +683,22 @@ LIMIT {QUERY_LIMIT}
         # logger.debug(f"Result: {type(result)}")
         path = result['results'][0]['data'][0]['graph']['nodes']
         # logger.debug(f"Result graph for calculate_total_content_length: {path}")
-        result['total_content_length'] = await calculate_total_content_length(path)
-        json_str = json.dumps(result)
-        json_size = sys.getsizeof(json_str)
-        result['total_content_length'] += json_size
-        resp.media = result
+        graphs_content_length = await calculate_total_content_length(path)
+        data = dict(
+            author=API_AUTHOR,
+            database=DATABASE,
+            url=PUBLIC_URL,
+            publisher=API_PUBLISHER,
+            copyright=API_COPYRIGHT,
+            graph=result['results'][0]['data'][0]['graph'],
+            total_content_length=graphs_content_length,
+            query_limit=QUERY_LIMIT
+        )
+        # account for JSON size in total_content_length
+        json_bytes = json.dumps(data).encode('utf-8')
+        size_in_bytes = len(json_bytes) + graphs_content_length
+        data['total_content_length'] = size_in_bytes
+        resp.media = data
         resp.status_code = 200 
     except Exception as e:
         logger.error(e)
