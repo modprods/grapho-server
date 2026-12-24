@@ -1,5 +1,5 @@
 # Use an official Node runtime as a parent image
-FROM debian:bullseye
+FROM debian:13.8
 
 # Set the working directory in the container
 WORKDIR /usr/src/app
